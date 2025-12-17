@@ -1,13 +1,21 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
-	<PropertyGroup>
-		<OutputType>Exe</OutputType>
-		<TargetFramework>net8.0</TargetFramework>
-		<ImplicitUsings>enable</ImplicitUsings>
-		<Nullable>disable</Nullable>
-		<PublishAot>true</PublishAot>
-		<FileVersion>1.0.8</FileVersion>
-		<AssemblyVersion>1.0.8</AssemblyVersion>
-	</PropertyGroup>
+   <PropertyGroup>
+       <OutputType>Exe</OutputType>
+       <TargetFramework>net8.0</TargetFramework>
+       <ImplicitUsings>enable</ImplicitUsings>
+       <Nullable>disable</Nullable>
+       <PublishAot>true</PublishAot>
+       <FileVersion>1.0.8</FileVersion>
+       <AssemblyVersion>1.0.8</AssemblyVersion>
+       <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+   </PropertyGroup>
+
+   <ItemGroup>
+       <PackageReference Include="Avalonia" Version="11.3.0" />
+       <PackageReference Include="Avalonia.Desktop" Version="11.3.0" />
+       <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />
+       <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.0" />
+   </ItemGroup>
 
 </Project>
