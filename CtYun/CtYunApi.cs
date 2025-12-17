@@ -1,6 +1,5 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,77 +8,71 @@ using System.Threading.Tasks;
 
 namespace CtYun
 {
-    internal class CtYunApi
-    {
+   internal class CtYunApi
+   {
+       private readonly HttpClient client;
+       private readonly LoginInfo loginInfo;
 
-        private readonly string crcUrl = "https://orc.1999111.xyz/ocr";
+       public CtYunApi(LoginInfo loginInfo)
+       {
+           this.loginInfo = loginInfo;
+           var handler = new HttpClientHandler();
+           client = new HttpClient(handler);
+           client.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36");
+           client.DefaultRequestHeaders.Add("ctg-devicetype", loginInfo.DeviceType);
+           client.DefaultRequestHeaders.Add("ctg-version", loginInfo.Version);
+           client.DefaultRequestHeaders.Add("ctg-devicecode", loginInfo.DeviceCode);
+           client.DefaultRequestHeaders.Add("referer", "https://pc.ctyun.cn/");
+       }
 
-        private readonly HttpClient client;
-        private readonly LoginInfo loginInfo;
+       public async Task<byte[]> GetCaptchaImageAsync()
+       {
+           return await client.GetByteArrayAsync($"https://desk.ctyun.cn:8810/api/auth/client/captcha?height=36&width=85&userInfo={loginInfo.UserPhone}&mode=auto&_t={DateTimeOffset.Now.ToUnixTimeMilliseconds()}");
+       }
 
-        public CtYunApi(LoginInfo loginInfo)
-        {
-            this.loginInfo = loginInfo;
-            var handler =new HttpClientHandler();
-            client = new HttpClient(handler);
-            client.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36");
-            client.DefaultRequestHeaders.Add("ctg-devicetype", loginInfo.DeviceType);
-            client.DefaultRequestHeaders.Add("ctg-version", loginInfo.Version);
-            client.DefaultRequestHeaders.Add("ctg-devicecode", loginInfo.DeviceCode);
-            client.DefaultRequestHeaders.Add("referer", "https://pc.ctyun.cn/");
-           
-        }
+       public async Task<bool> LoginAsync(string captchaCode)
+       {
+           var request = new HttpRequestMessage(HttpMethod.Post, "https://desk.ctyun.cn:8810/api/auth/client/login");
+           var collection = new List<KeyValuePair<string, string>>
+           {
+               new("userAccount", loginInfo.UserPhone),
+               new("password", loginInfo.Password),
+               new("sha256Password", loginInfo.Password),
+               new("captchaCode", captchaCode ?? string.Empty)
+           };
+           AddCollection(collection);
+           var content = new FormUrlEncodedContent(collection);
+           request.Content = content;
+           var response = await client.SendAsync(request);
+           response.EnsureSuccessStatusCode();
+           var result = await response.Content.ReadAsStringAsync();
+           var doc = JsonDocument.Parse(result);
+           var root = doc.RootElement;
+           // 获取 data 对象
+           if (root.TryGetProperty("data", out JsonElement dataElement) && dataElement.ValueKind == JsonValueKind.Object)
+           {
+               if (dataElement.TryGetProperty("secretKey", out JsonElement secretKeyElement) && secretKeyElement.ValueKind == JsonValueKind.String)
+               {
+                   loginInfo.SecretKey = secretKeyElement.GetString();
+               }
+               if (dataElement.TryGetProperty("userAccount", out JsonElement userAccountElement) && userAccountElement.ValueKind == JsonValueKind.String)
+               {
+                   loginInfo.UserAccount = userAccountElement.GetString();
+               }
 
+               if (dataElement.TryGetProperty("userId", out JsonElement userIdElement) && userIdElement.ValueKind == JsonValueKind.Number)
+               {
+                   loginInfo.UserId = userIdElement.GetInt32();
+               }
+               if (dataElement.TryGetProperty("tenantId", out JsonElement tenantIdElement) && tenantIdElement.ValueKind == JsonValueKind.Number)
+               {
+                   loginInfo.TenantId = tenantIdElement.GetInt32();
+               }
+               return true;
+           }
 
-
-        public async Task<bool> LoginAsync()
-        {
-            var captchaCode = await GetCaptcha();
-            var request = new HttpRequestMessage(HttpMethod.Post, "https://desk.ctyun.cn:8810/api/auth/client/login");
-            var collection = new List<KeyValuePair<string, string>>
-            {
-                new("userAccount", loginInfo.UserPhone),
-                new("password", loginInfo.Password),
-                new("sha256Password", loginInfo.Password),
-                new("captchaCode", captchaCode)
-            };
-            AddCollection(collection);
-            var content = new FormUrlEncodedContent(collection);
-            request.Content = content;
-            var response = await client.SendAsync(request);
-            response.EnsureSuccessStatusCode();
-            var result= await response.Content.ReadAsStringAsync();
-            var doc = JsonDocument.Parse(result);
-            var root = doc.RootElement;
-            // 获取 data 对象
-            if (root.TryGetProperty("data", out JsonElement dataElement) && dataElement.ValueKind == JsonValueKind.Object)
-            {
-                if (dataElement.TryGetProperty("secretKey", out JsonElement secretKeyElement) && secretKeyElement.ValueKind == JsonValueKind.String)
-                {
-                    loginInfo.SecretKey = secretKeyElement.GetString();
-                }
-                if (dataElement.TryGetProperty("userAccount", out JsonElement userAccountElement) && userAccountElement.ValueKind == JsonValueKind.String)
-                {
-                    loginInfo.UserAccount = userAccountElement.GetString();
-                }
-
-                if (dataElement.TryGetProperty("userId", out JsonElement userIdElement) && userIdElement.ValueKind == JsonValueKind.Number)
-                {
-                    loginInfo.UserId = userIdElement.GetInt32();
-                }
-                if (dataElement.TryGetProperty("tenantId", out JsonElement tenantIdElement) && tenantIdElement.ValueKind == JsonValueKind.Number)
-                {
-                    loginInfo.TenantId = tenantIdElement.GetInt32();
-                }
-                Console.WriteLine("登录成功.");
-                return true;
-            }
-            else
-            {
-                Console.WriteLine(result);
-            }
-            return false;
-        }
+           return false;
+       }
 
 
 
@@ -114,37 +107,6 @@ namespace CtYun
             return await response.Content.ReadAsStringAsync();
         }
 
-        private async Task<string> GetCaptcha()
-        {
-            try
-            {
-                Console.WriteLine("正在识别验证码.");
-                var img = await client.GetByteArrayAsync($"https://desk.ctyun.cn:8810/api/auth/client/captcha?height=36&width=85&userInfo={loginInfo.UserPhone}&mode=auto&_t=1749139280909");
-                var cdfs = Convert.ToBase64String(img);
-                var request = new HttpRequestMessage(HttpMethod.Post, crcUrl);
-                var content = new MultipartFormDataContent
-                {
-                    { new StringContent(Convert.ToBase64String(img)), "image" }
-                };
-                request.Content = content;
-                var response = await client.SendAsync(request);
-                response.EnsureSuccessStatusCode();
-                var result = await response.Content.ReadAsStringAsync();
-                Console.WriteLine($"识别结果：{result}");
-                var doc = JsonDocument.Parse(result);
-                var root = doc.RootElement;
-                return root.GetProperty("data").GetString();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("验证码获取识别错误："+ex.Message);
-                return "";
-            }
-
-
-        }
-
-
         public async Task<string> GetLlientListAsync()
         {
             try
@@ -153,10 +115,9 @@ namespace CtYun
                 var resultJson = JsonSerializer.Deserialize(result, AppJsonSerializerContext.Default.ClientInfo);
                 return resultJson.data.desktopList[0].desktopId;
             }
-            catch (Exception ex)
+            catch
             {
-                Console.WriteLine("获取设备信息错误。"+ex.Message);
-                return null; 
+                return null;
             }
         }
 
